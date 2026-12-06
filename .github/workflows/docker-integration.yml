@@ -10,14 +10,15 @@
 # Docker Hub: with the optional secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a read-only
 # access token; organization secrets, passed by the caller with `secrets: inherit`) the job logs
 # in before pulling, so image pulls do not hit the anonymous rate limit. Without them the login
-# step is skipped and the run pulls anonymously.
+# step is skipped and the run pulls anonymously. Either way the images are pulled with retries and
+# backoff first (also covers AWS ECR Public, which has its own anonymous rate limit).
 #
 #   jobs:
 #     docker:
 #       strategy:
 #         matrix:
 #           lang: [typescript, rust, go, python, java]
-#       uses: grow-codes-packages/sdk-kit/.github/workflows/docker-integration.yml@main
+#       uses: grow-codes-packages/sdk-kit/.github/workflows/docker-integration.yml@v0
 #       secrets: inherit
 #       with:
 #         lang: ${{ matrix.lang }}
@@ -103,6 +104,50 @@ jobs:
         run: |
           docker version --format 'docker {{.Server.Version}}'
           docker compose version
+
+      # Registries rate-limit anonymous pulls: Docker Hub, and AWS ECR Public (public.ecr.aws)
+      # answers "toomanyrequests: Rate exceeded" even with the Docker Hub login above. Pull the
+      # service images and the base images of the test Dockerfile first, retrying with backoff, so
+      # a short limit does not fail the run. `make test-docker` then finds them locally. When every
+      # attempt fails the step only warns and `make test-docker` pulls (and reports) once more.
+      - name: Pull images (retried)
+        env:
+          PULL_ATTEMPTS: "4"
+          PULL_DELAY: "20"
+        run: |
+          compose_file="$WD/docker/compose.yml"
+          dockerfile="$WD/docker/Dockerfile.$LANG_NAME"
+          retry() {
+            what=$1; shift
+            attempt=1
+            while :; do
+              if "$@"; then return 0; fi
+              if [ "$attempt" -ge "$PULL_ATTEMPTS" ]; then
+                echo "::warning title=docker-integration::could not pull $what after $attempt attempts; make test-docker pulls once more"
+                return 0
+              fi
+              delay=$((PULL_DELAY * attempt))
+              echo "pull of $what failed (attempt $attempt of $PULL_ATTEMPTS); retrying in ${delay}s"
+              sleep "$delay"
+              attempt=$((attempt + 1))
+            done
+          }
+          if [ -f "$compose_file" ]; then
+            retry "the service images" docker compose -f "$compose_file" --profile "$LANG_NAME" pull --ignore-buildable --quiet
+          fi
+          if [ -f "$dockerfile" ]; then
+            # Plain `FROM image[:tag] [AS stage]` lines, each image once; ARG-based images and stages are skipped.
+            stages=" "
+            while IFS= read -r image; do
+              case $image in
+                AS:*) stages="$stages${image#AS:} "; continue ;;
+                *'$'*) continue ;;
+              esac
+              case $stages in *" $image "*) continue ;; esac
+              stages="$stages$image "
+              retry "$image" docker pull --quiet "$image" </dev/null
+            done < <(awk 'toupper($1) == "FROM" { for (i = 2; i <= NF; i++) if ($i !~ /^--/) { print $i; if (toupper($(i + 1)) == "AS") print "AS:" $(i + 2); break } }' "$dockerfile")
+          fi
 
       - name: make test-docker LANGS=${{ inputs.lang }}
         run: |

@@ -154,8 +154,26 @@ def test_wiki_workflow_is_generated_and_calls_sdk_kit(files: dict[str, RenderedF
     assert "  push:\n    branches: [main]\n" in wiki
     assert '      - "docs/**"\n      - "README.md"\n' in wiki
     assert "  workflow_dispatch:\n" in wiki
-    assert "uses: grow-codes-packages/sdk-kit/.github/workflows/wiki-sync.yml@main" in wiki
+    assert "uses: grow-codes-packages/sdk-kit/.github/workflows/wiki-sync.yml@v0" in wiki
     assert "permissions:\n      contents: write" in job(wiki, "wiki")
+
+
+def test_wiki_workflow_offers_a_manual_take_over(files: dict[str, RenderedFile]) -> None:
+    wiki = text(files, ".github/workflows/wiki.yml")
+    dispatch = wiki.split("  workflow_dispatch:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert "      take-over:\n" in dispatch
+    assert "        type: boolean\n        default: false\n" in dispatch
+    # Push runs have no inputs: the expression must fall back to false.
+    assert "      take-over: ${{ inputs.take-over || false }}\n" in job(wiki, "wiki")
+
+
+@pytest.mark.parametrize("name", ["ci.yml", "docs.yml", "release.yml", "wiki.yml"])
+def test_generated_workflows_pin_sdk_kit_to_the_major_tag(files: dict[str, RenderedFile], name: str) -> None:
+    workflow = text(files, f".github/workflows/{name}")
+    uses = re.findall(r"uses: grow-codes-packages/sdk-kit/\.github/workflows/[\w.-]+\.yml@(\S+)", workflow)
+    assert uses and set(uses) == {"v0"}, name
+    assert "TODO(sdk-kit)" not in workflow
+    assert "sdk-kit-ref: main" not in workflow
 
 
 def test_reusable_wiki_sync_workflow() -> None:
@@ -170,7 +188,7 @@ def test_reusable_wiki_sync_workflow() -> None:
 
 def test_ci_passes_secrets_to_the_docker_job(files: dict[str, RenderedFile]) -> None:
     docker = job(text(files, ".github/workflows/ci.yml"), "docker")
-    assert "uses: grow-codes-packages/sdk-kit/.github/workflows/docker-integration.yml@main" in docker
+    assert "uses: grow-codes-packages/sdk-kit/.github/workflows/docker-integration.yml@v0" in docker
     assert "    secrets: inherit\n" in docker
 
 

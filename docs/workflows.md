@@ -1,8 +1,10 @@
 # Workflows reference
 
 Generated repositories keep their workflows tiny: `ci.yml`, `release.yml`, `docs.yml` and `wiki.yml`
-call the reusable workflows of sdk-kit (`uses: grow-codes-packages/sdk-kit/.github/workflows/<file>@main`,
-to be pinned to `@v0` after the first sdk-kit release). Third-party actions are pinned by full
+call the reusable workflows of sdk-kit pinned to the moving major tag
+(`uses: grow-codes-packages/sdk-kit/.github/workflows/<file>@v0`; the release job moves `v0` to each
+new release, so a push to sdk-kit `main` never runs in a generated repository before it is
+released). Third-party actions are pinned by full
 commit SHA with the version in a comment; every job declares least-privilege `permissions`.
 
 ## Language pipelines
@@ -70,6 +72,13 @@ secrets it is skipped and the run pulls anonymously. The generated `ci.yml` pass
 `secrets: inherit` on the `docker` job; set them once as organization secrets of
 `grow-codes-packages` (an org admin does this; the values never appear in logs).
 
+Pull retries: before the suite the job pulls the service images (`docker compose pull
+--ignore-buildable` for the language profile) and the plain `FROM` images of
+`docker/Dockerfile.<lang>`, up to 4 attempts with a growing pause (20 s, 40 s, 60 s). This also
+covers registries the Docker Hub login does not, such as AWS ECR Public (`public.ecr.aws`, whose
+anonymous limit answers `toomanyrequests: Rate exceeded`). When every attempt fails the step only
+warns; `make test-docker` then pulls once more and fails with the registry's message.
+
 ## `wiki-sync.yml`
 
 Publishes the repository documentation to its GitHub wiki with the generated script
@@ -92,7 +101,11 @@ or the script, and on `workflow_dispatch`.
   wiki file `_sdk-kit-pages.txt`; only those are updated, and only those are removed when their
   source file is gone. A hand-made page with the name of a generated page is left alone and
   reported (input `take-over: true` replaces it); the placeholder page GitHub creates when the wiki
-  is enabled is replaced.
+  is enabled is replaced, and so is a page whose text already equals the generated text (ignoring
+  line endings and trailing spaces), because claiming it loses nothing.
+- The generated `wiki.yml` offers the same `take-over` input on a manual run (Actions → wiki → Run
+  workflow); push runs never take over. Back up the wiki first (`git clone --mirror
+  https://github.com/<repo>.wiki.git`); its history also keeps the replaced text.
 - Authentication: `GITHUB_TOKEN` (`contents: write`) as user `x-access-token`, passed as an HTTP
   header through the git environment, so the token is never in a URL, an argument list or a file.
 - The wiki must be enabled and have one page (created once in the GitHub UI); otherwise, or when
@@ -111,7 +124,7 @@ Caller permissions: `contents: write`.
 
 ## `sdk-kit-check.yml`
 
-Checks out sdk-kit at `sdk-kit-ref` (default `main`) outside the repository tree, runs
+Checks out sdk-kit at `sdk-kit-ref` (default `main`; the generated `ci.yml` passes `v0`) outside the repository tree, runs
 `sdk-kit check --dest .` and reports `sdk-kit sync --dry-run` drift as a notice.
 
 ## `docs.yml`

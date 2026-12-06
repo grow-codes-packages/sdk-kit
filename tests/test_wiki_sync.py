@@ -304,6 +304,24 @@ def test_apply_never_touches_pages_it_did_not_write(tmp_path: Path) -> None:
     assert ws.read_owned(wiki) == {"Home.md", "Install.md"}
 
 
+def test_apply_claims_a_hand_made_page_that_already_has_the_generated_text(tmp_path: Path) -> None:
+    wiki = tmp_path / "wiki"
+    write(wiki / "Api.md", "# API\r\n\r\nCalls.  \r\n\n")  # pushed by hand from the same docs
+    write(wiki / "Client.md", "# Client\n\nedited by hand\n")
+    files = {"Api.md": "# API\n\nCalls.\n", "Client.md": "# Client\n\ngenerated\n"}
+
+    first = ws.apply(wiki, files)
+    assert first.written == ["Api.md"] and first.skipped == ["Client.md"]
+    assert (wiki / "Api.md").read_text() == "# API\n\nCalls.\n"
+    assert (wiki / "Client.md").read_text() == "# Client\n\nedited by hand\n"
+    assert ws.read_owned(wiki) == {"Api.md"}
+
+    # Owned from now on: later doc changes reach the page.
+    second = ws.apply(wiki, {"Api.md": "# API\n\nMore calls.\n", "Client.md": "# Client\n\ngenerated\n"})
+    assert second.written == ["Api.md"] and second.skipped == ["Client.md"]
+    assert ws.same_text("a \r\nb\n\n", "a\nb") and not ws.same_text("a\nb", "a\nc")
+
+
 def test_owned_list_ignores_comments_paths_and_itself(tmp_path: Path) -> None:
     write(tmp_path / ws.OWNED_LIST, f"# comment\n\nHome.md\nsub/Page.md\n{ws.OWNED_LIST}\n")
     assert ws.read_owned(tmp_path) == {"Home.md"}
