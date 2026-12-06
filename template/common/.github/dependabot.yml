@@ -11,6 +11,12 @@ updates:
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
     commit-message: { prefix: "deps(typescript)" }
+    ignore:
+      # TypeScript 7 (native compiler) is not supported yet by typescript-eslint (peer
+      # typescript < 6.1) and typedoc (peer 6.0.x); sdk-kit lifts this ignore and moves the
+      # template to 7 once both do. Minor and patch updates of 6.x still come through.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       typescript:
         patterns: ["*"]

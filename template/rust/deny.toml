@@ -20,6 +20,8 @@ allow = [
     "Unicode-DFS-2016",
     "0BSD",
     "CC0-1.0",
+    # Mozilla root certificate data (webpki-root-certs, via reqwest 0.13 rustls-platform-verifier).
+    "CDLA-Permissive-2.0",
     "MPL-2.0",
 ]
 

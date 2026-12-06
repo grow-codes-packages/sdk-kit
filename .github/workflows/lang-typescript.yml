@@ -4,7 +4,8 @@
 # plus `make release-check` (release readiness, dry-run publish) on the primary job in
 # `working-directory`. Node 24 (active LTS) runs every target and uploads
 # `coverage/summary.json` as the artifact `coverage-typescript` plus the npm tarball as
-# `dist-typescript`; Node 22 (maintenance LTS, the SPEC minimum) builds and tests.
+# `dist-typescript`; Node 22 (maintenance LTS; the package needs >= 22.19 for undici 8 and
+# OpenTelemetry JS 3) builds and tests.
 #
 #   jobs:
 #     typescript:

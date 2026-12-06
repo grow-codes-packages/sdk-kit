@@ -235,7 +235,7 @@ async fn global_pipeline() {
     handle.shutdown().await.unwrap();
     handle.shutdown().await.unwrap();
     assert!(handle.is_shutdown());
-    // opentelemetry_sdk 0.31's async-runtime batch processor answers the shutdown request after
+    // opentelemetry_sdk's (0.31+) async-runtime batch processor answers the shutdown request after
     // the final flush and only then calls `exporter.shutdown()`, so the call can land a moment
     // after `handle.shutdown()` returned (seen on loaded hosts). Wait for it with a deadline.
     let deadline = std::time::Instant::now() + Duration::from_secs(5);

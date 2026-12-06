@@ -122,6 +122,26 @@ def test_core_close_idempotent(server: MockServer) -> None:
     assert stopped == [1, 1]
 
 
+def test_core_close_cancels_every_call(server: MockServer) -> None:
+    """core.close.cancelled: every call after close() is CANCELLED before any I/O."""
+    c = client(server.url, token=TOKEN)
+    c.close()
+    calls = {
+        "health": c.health,
+        "ping": c.ping,
+        "server_version": c.server_version,
+        "raw": lambda: c.request(sdk.Request("GET", "/raw", operation="raw")),
+    }
+    for op, call in calls.items():
+        with pytest.raises(sdk.CancelledError, match=rf"^{op}: client is closed") as info:
+            call()
+        assert info.value.code == sdk.ErrorCode.CANCELLED
+        assert not info.value.retryable
+    with pytest.raises(sdk.CancelledError, match=r"^svc\.watch: client is closed"):
+        c.resources.ensure_open("svc.watch")
+    assert server.seen == []
+
+
 def test_from_env_and_raw_request(server: MockServer, monkeypatch: pytest.MonkeyPatch) -> None:
     env = {sdk.ENV_PREFIX + "URL": server.url, sdk.ENV_PREFIX + "TOKEN": TOKEN}
     with sdk.__SERVICE__Client.from_env(env) as c:
@@ -164,6 +184,24 @@ async def test_async_client(server: MockServer, monkeypatch: pytest.MonkeyPatch)
     c3 = sdk.Async__SERVICE__Client()
     assert c3.config.url == server.url
     await c3.aclose()
+
+
+async def test_async_close_cancels_every_call(server: MockServer) -> None:
+    """core.close.cancelled (async)"""
+    c = aclient(server.url, token=TOKEN)
+    await c.aclose()
+    await c.aclose()  # idempotent
+    for op, call in (
+        ("health", c.health),
+        ("ping", c.ping),
+        ("server_version", c.server_version),
+        ("raw", lambda: c.request(sdk.Request("GET", "/raw", operation="raw"))),
+    ):
+        with pytest.raises(sdk.CancelledError, match=rf"^{op}: client is closed"):
+            await call()
+    with pytest.raises(sdk.CancelledError, match=r"^svc\.sampler: client is closed"):
+        c.resources.ensure_open("svc.sampler")
+    assert server.seen == []
 
 
 async def test_async_health_unreachable() -> None:
@@ -270,6 +308,37 @@ def test_resource_registry() -> None:
     reg.stop_all()
     assert reg.closed and calls == ["good"]
     reg.register(bad)  # stopped immediately, error ignored
+
+
+def test_resource_registry_closed_guards() -> None:
+    """Client-bound entry points without I/O (init_tracing, remote_sampler) use these guards."""
+    reg = sdk.ResourceRegistry()
+    reg.ensure_open("svc.init_tracing")  # open: no error
+    shut: list[str] = []
+
+    def closer() -> None:
+        shut.append("closer")
+
+    reg.register(closer, operation="svc.init_tracing")  # plain closer (handle.shutdown)
+    reg.unregister(closer)  # matches its adapter
+    reg.unregister(closer)
+    reg.register(closer)
+    reg.stop_all()
+    assert shut == ["closer"]
+    with pytest.raises(sdk.CancelledError, match=r"^svc\.init_tracing: client is closed"):
+        reg.ensure_open("svc.init_tracing")
+    # a resource created while close() ran is stopped and never handed out
+    with pytest.raises(sdk.CancelledError, match=r"^svc\.remote_sampler: client is closed"):
+        reg.register(closer, operation="svc.remote_sampler")
+    assert shut == ["closer", "closer"]
+    reg.register(closer)  # without operation: stopped quietly, no error (backward compatible)
+    assert shut == ["closer", "closer", "closer"]
+
+    def failing() -> None:
+        raise RuntimeError("ignored")
+
+    with pytest.raises(sdk.CancelledError):
+        reg.register(failing, operation="svc.op")  # stop errors never mask CANCELLED
 
 
 def test_get_logger_is_silent() -> None:

@@ -11,10 +11,23 @@ import pytest
 
 from sdk_kit.generate import new
 from sdk_kit.kit import Kit
-from sdk_kit.services import Service
-from tests.conftest import STUB_SERVICES, write
+from sdk_kit.services import DEMO, Service
+from tests.conftest import REPO_ROOT, STUB_SERVICES, write
 
 pytestmark = pytest.mark.skipif(shutil.which("make") is None, reason="GNU make not installed")
+
+SHARED_TARGETS = (
+    "deps",
+    "build",
+    "lint",
+    "test",
+    "coverage",
+    "license",
+    "pack",
+    "release-check",
+    "docs",
+    "clean",
+)
 
 FAKE_DOCKER = """#!/bin/sh
 echo "$*" >> "$DOCKER_LOG"
@@ -120,3 +133,67 @@ def test_test_docker_waits_when_all_locks_busy(repo: Path, tmp_path: Path) -> No
             proc.wait()
     assert result.returncode == 0, result.stderr + result.stdout
     assert "all Docker locks busy" in result.stdout
+
+
+# --------------------------------------------------------------------------- language Makefiles
+
+
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The real template rendered for the demo service (language Makefiles under test)."""
+    dest = tmp_path_factory.mktemp("lang") / "demo"
+    new(Kit(REPO_ROOT), DEMO, dest)
+    return dest
+
+
+def dry_run(folder: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["make", "--no-print-directory", "-n", *args],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "VERSION": "9.9.9-from-env"},
+    )
+
+
+def fill_region(path: Path, region: str, body: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    marker = next(line for line in text.splitlines() if f"@sdk-kit:keep {region}" in line)
+    path.write_text(text.replace(f"{marker}\n", f"{marker}\n{body}", 1), encoding="utf-8")
+
+
+@pytest.mark.parametrize("lang", ["typescript", "python", "java"])
+def test_every_shared_target_dry_runs(demo: Path, lang: str) -> None:
+    for target in (*SHARED_TARGETS, "format", "integration"):
+        result = dry_run(demo / lang, target)
+        assert result.returncode == 0, f"{lang} {target}: {result.stderr}"
+        assert "warning" not in result.stderr, f"{lang} {target}: {result.stderr}"
+
+
+def test_java_integration_uses_the_pom_version(demo: Path) -> None:
+    result = dry_run(demo / "java", "integration")
+    assert result.returncode == 0, result.stderr
+    assert "-f integration/pom.xml -Dsdk.version=0.1.0 test" in result.stdout  # not the env VERSION
+    assert "install" in result.stdout.split("integration/pom.xml")[0]  # pack runs first
+
+
+def test_python_lint_paths_skip_missing_folders(demo: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "python"
+    shutil.copytree(demo / "python", folder, symlinks=True)
+    shutil.rmtree(folder / "integration")
+    result = dry_run(folder, "lint")
+    assert "ruff check src tests tools\n" in result.stdout
+
+
+def test_service_regions_extend_the_generated_makefile(demo: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "python"
+    shutil.copytree(demo / "python", folder, symlinks=True)
+    makefile = folder / "Makefile"
+    fill_region(makefile, "service-vars", "LINT_PATHS := src\n")
+    fill_region(makefile, "service-targets", ".PHONY: extra\ntest: extra\nextra:\n\t@echo extra-check\n")
+    lint = dry_run(folder, "lint")
+    assert "ruff check src\n" in lint.stdout
+    test = dry_run(folder, "test")
+    assert test.returncode == 0 and not test.stderr, test.stderr
+    assert test.stdout.index("echo extra-check") < test.stdout.index("pytest -q")

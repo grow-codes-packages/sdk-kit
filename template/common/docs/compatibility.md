@@ -4,7 +4,7 @@
 
 | Language | Supported | Tested in CI |
 | - | - | - |
-| TypeScript | Node.js ≥ 22.12, ESM and CommonJS | Node 22, 24 |
+| TypeScript | Node.js ≥ 22.19, ESM and CommonJS | Node 22, 24 |
 | Rust | MSRV 1.88, edition 2021, tokio | stable, 1.88 |
 | Go | Go ≥ 1.26 | 1.26, 1.27 |
 | Python | ≥ 3.10 | 3.10, 3.13, 3.14 |

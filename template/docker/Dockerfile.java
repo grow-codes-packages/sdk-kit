@@ -4,7 +4,7 @@
 # The package is built, packed (jar + sources + javadoc) and installed into the local Maven
 # repository; java/integration then depends on it like a user project and runs the conformance
 # suite against the service from docker/compose.yml.
-FROM maven:3.9-eclipse-temurin-21
+FROM maven:3.10-eclipse-temurin-21
 
 ENV MAVEN_ARGS="-B -T 1 --no-transfer-progress" \
     GROW_CONFORMANCE_DIR=/repo/conformance/scenarios

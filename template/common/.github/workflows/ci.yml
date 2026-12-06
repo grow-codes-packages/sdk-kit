@@ -46,6 +46,9 @@ jobs:
       matrix:
         lang: [typescript, rust, go, python, java]
     uses: grow-codes-packages/sdk-kit/.github/workflows/docker-integration.yml@main
+    # Optional DOCKERHUB_USERNAME / DOCKERHUB_TOKEN (organization secrets): log in to Docker Hub to
+    # avoid its anonymous pull rate limit. Without them the login step is skipped.
+    secrets: inherit
     with:
       lang: ${{ matrix.lang }}
 

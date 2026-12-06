@@ -7,12 +7,18 @@
 # `docker compose logs` into $COMPOSE_LOGS_DIR before its `down -v` trap, and this workflow adds
 # whatever containers are still around.
 #
+# Docker Hub: with the optional secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a read-only
+# access token; organization secrets, passed by the caller with `secrets: inherit`) the job logs
+# in before pulling, so image pulls do not hit the anonymous rate limit. Without them the login
+# step is skipped and the run pulls anonymously.
+#
 #   jobs:
 #     docker:
 #       strategy:
 #         matrix:
 #           lang: [typescript, rust, go, python, java]
 #       uses: grow-codes-packages/sdk-kit/.github/workflows/docker-integration.yml@main
+#       secrets: inherit
 #       with:
 #         lang: ${{ matrix.lang }}
 name: docker-integration
@@ -40,6 +46,13 @@ on:
         description: Optional artifact holding `source.tar` (a rendered repo) used instead of a checkout.
         type: string
         default: ""
+    secrets:
+      DOCKERHUB_USERNAME:
+        description: Docker Hub user for an authenticated pull (optional; skipped when empty).
+        required: false
+      DOCKERHUB_TOKEN:
+        description: Docker Hub access token of DOCKERHUB_USERNAME (read-only scope is enough).
+        required: false
 
 permissions:
   contents: read
@@ -53,6 +66,8 @@ jobs:
       WD: ${{ inputs.working-directory }}
       LANG_NAME: ${{ inputs.lang }}
       DOCKER_BUILDKIT: "1"
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN_SET: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - name: Validate input
         run: |
@@ -76,6 +91,13 @@ jobs:
       - name: Unpack rendered source
         if: inputs.source-artifact != ''
         run: tar -xf "$RUNNER_TEMP/source/source.tar" -C "$GITHUB_WORKSPACE"
+
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN_SET == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Docker versions
         run: |
