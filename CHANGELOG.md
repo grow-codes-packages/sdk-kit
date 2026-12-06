@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/grow-codes-packages/sdk-kit/compare/v0.6.0...v0.7.0) (2026-12-06)
+
+
+### Features
+
+* matrix check, cross-service scenario and published conformance (GRO-1385) ([#23](https://github.com/grow-codes-packages/sdk-kit/issues/23)) ([b4be74e](https://github.com/grow-codes-packages/sdk-kit/commit/b4be74e257ca61c1360ae5bd0efa3db231ce4230))
+
+
+### Bug Fixes
+
+* matrix-check retries stale shields.io badges past the cache (GRO-1385) ([#25](https://github.com/grow-codes-packages/sdk-kit/issues/25)) ([218cd58](https://github.com/grow-codes-packages/sdk-kit/commit/218cd585f7c45ca581579a49626b97861d5bf579))
+
 ## [0.6.0](https://github.com/grow-codes-packages/sdk-kit/compare/v0.5.0...v0.6.0) (2026-12-06)
 
 
