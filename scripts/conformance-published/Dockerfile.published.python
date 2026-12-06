@@ -1,0 +1,34 @@
+# sdk-kit scripts/conformance-published (GRO-1385): Python suite against the PUBLISHED package.
+#
+# Same consumer as template/docker/Dockerfile.python, but no wheel is built from the repository:
+# grow-${KEY}[all]==${PKG_VERSION} is installed from PyPI into a clean consumer environment
+# (python/integration), then its pytest suite (core + category conformance) runs against the real
+# service from docker/compose.yml. Build context: the service repository root at the release tag.
+# Build args (set by docker/compose.published.yml): KEY, KEY_SNAKE, PKG_VERSION.
+FROM python:3.13-slim-bookworm
+
+ARG KEY
+ARG KEY_SNAKE
+ARG PKG_VERSION
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 PIP_INDEX_URL=https://pypi.org/simple \
+    GROW_CONFORMANCE_DIR=/consumer/conformance/scenarios
+RUN useradd --create-home --uid 10001 tester
+WORKDIR /consumer
+COPY python/integration/requirements.txt ./requirements.txt
+
+# Install the released distribution exactly like a user would and prove the installed version.
+RUN : "${KEY:?build arg KEY is required}" "${KEY_SNAKE:?build arg KEY_SNAKE is required}" \
+      "${PKG_VERSION:?build arg PKG_VERSION is required}" \
+    && python -m pip install -r requirements.txt "grow-${KEY}[all]==${PKG_VERSION}" \
+    && python -c 'import importlib, importlib.metadata as m, os; \
+dist = "grow-" + os.environ["KEY"]; got = m.version(dist); want = os.environ["PKG_VERSION"]; \
+assert got == want, f"installed {dist}=={got}, expected {want}"; \
+importlib.import_module("grow_" + os.environ["KEY_SNAKE"]); \
+print(f"installed {dist}=={got} from PyPI")'
+
+COPY python/integration/ ./
+COPY conformance ./conformance
+USER tester
+CMD ["python", "-m", "pytest"]

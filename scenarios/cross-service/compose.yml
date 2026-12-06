@@ -1,0 +1,318 @@
+# Cross-service scenario stack (GRO-1385): six real services + one-shot bootstrap + five apps.
+#
+# Proves that the PUBLISHED Grow SDK packages of six services work together in every language:
+# an app reads its config from OpenBao, traces through the OpenTelemetry Collector (fanned out
+# to Jaeger AND Grafana Tempo), logs to OpenObserve AND Grafana Loki, then reads everything back
+# and checks that the log records carry the trace id that both trace stores return.
+#
+#   openbao         openbao/openbao:2.7.2 (dev mode, in-memory, KV v2 at `secret/`)    :8200
+#   openobserve     public.ecr.aws/zinclabs/openobserve:v1.1.2 (local mode, disk)      :5080
+#   loki            grafana/loki:3.7.10 (single binary, Grow config, tmpfs /loki)      :3100
+#   tempo           grafana/tempo:3.1.1 (single binary, local backend, tmpfs)          :3200, OTLP :4317/:4318
+#   jaeger          jaegertracing/jaeger:2.23.0 (stock all-in-one, in-memory)          :16686, OTLP :4317/:4318
+#   otel-collector  otel/opentelemetry-collector-contrib:0.165.0                       OTLP :4317/:4318
+#                   traces -> jaeger:4317 AND tempo:4317 (config/otel-collector.yaml)
+#   bootstrap       one-shot: seeds OpenBao secret/cross-service/config, verifies the
+#                   OpenObserve login, writes /bootstrap/env (named volume `bootstrap`)
+#   app-<lang>      profile <lang>, build context ./apps/<lang> (installs the six published
+#                   packages from the public registries), prints one `SCENARIO_RESULT {json}` line
+#   infra-check     profile infra-check: the same round trip with curl only (no SDK), used by
+#                   `run.sh --infra-only` to tell infrastructure problems from SDK problems
+#
+# Images are pinned to the tags in spec/services.json. No host ports are published: everything
+# talks over the project network. Normally driven by run.sh (unique project xsvc-<rand8>, one
+# sdk-docker lock, always `down -v --remove-orphans`). By hand:
+#   p=xsvc-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+#   docker compose -f scenarios/cross-service/compose.yml -p "$p" --profile python run --rm --build app-python
+#   docker compose -f scenarios/cross-service/compose.yml -p "$p" down -v --remove-orphans
+#
+# Credentials are TEST-ONLY. run.sh generates fresh random ones per run (XSVC_OPENBAO_TOKEN,
+# XSVC_OPENOBSERVE_PASSWORD); the defaults below exist only for hand runs. Apps read them from
+# /bootstrap/env (GROW_OPENBAO_TOKEN, GROW_OPENOBSERVE_USERNAME, GROW_OPENOBSERVE_PASSWORD).
+
+x-openbao-token: &openbao-token ${XSVC_OPENBAO_TOKEN:-xsvc-dev-root-token-test-only}
+x-openobserve-email: &openobserve-email ${XSVC_OPENOBSERVE_EMAIL:-admin@cross-service.local}
+# The "Gw1-" prefix satisfies the OpenObserve password policy (same as the service fixture).
+x-openobserve-password: &openobserve-password ${XSVC_OPENOBSERVE_PASSWORD:-Gw1-xsvc-fixture-only-7Q}
+
+# Distroless images (loki, tempo, otel-collector) have no shell or HTTP client: `tools-init`
+# copies the static busybox into the read-only `tools` volume for their health checks.
+x-tools-health: &tools-health
+  interval: 2s
+  timeout: 3s
+  retries: 60
+  start_period: 5s
+
+x-app-env: &app-env
+  SCENARIO_RUN_ID: ${SCENARIO_RUN_ID:-000000000000}
+  GROW_OPENBAO_URL: http://openbao:8200
+  GROW_OPENOBSERVE_URL: http://openobserve:5080
+  GROW_OPENOBSERVE_ORG: default
+  GROW_GRAFANA_LOKI_URL: http://loki:3100
+  GROW_OPENTELEMETRY_COLLECTOR_URL: http://otel-collector:4318
+  GROW_JAEGER_URL: http://jaeger:16686
+  GROW_GRAFANA_TEMPO_URL: http://tempo:3200
+  GROW_BOOTSTRAP_ENV: /bootstrap/env
+
+# Empty per-package overrides mean "use SDK_VERSION" (each Dockerfile does ${X_VERSION:-$SDK_VERSION}).
+x-app-build-args: &app-build-args
+  SDK_VERSION: ${SDK_VERSION:-0.2.0}
+  OPENBAO_VERSION: ${OPENBAO_VERSION:-}
+  OPENOBSERVE_VERSION: ${OPENOBSERVE_VERSION:-}
+  GRAFANA_LOKI_VERSION: ${GRAFANA_LOKI_VERSION:-}
+  OPENTELEMETRY_COLLECTOR_VERSION: ${OPENTELEMETRY_COLLECTOR_VERSION:-}
+  JAEGER_VERSION: ${JAEGER_VERSION:-}
+  GRAFANA_TEMPO_VERSION: ${GRAFANA_TEMPO_VERSION:-}
+
+x-app: &app
+  depends_on: &app-depends
+    bootstrap:
+      condition: service_completed_successfully
+    openbao:
+      condition: service_healthy
+    openobserve:
+      condition: service_healthy
+    loki:
+      condition: service_healthy
+    tempo:
+      condition: service_healthy
+    jaeger:
+      condition: service_healthy
+    otel-collector:
+      condition: service_healthy
+  volumes:
+    - bootstrap:/bootstrap:ro
+  init: true
+  restart: "no"
+  mem_limit: 2g
+
+services:
+  tools-init:
+    image: busybox:1.37.0-musl
+    restart: "no"
+    user: "0:0"
+    network_mode: none
+    volumes:
+      - tools:/tools
+    entrypoint:
+      - sh
+      - -ec
+      - cp /bin/busybox /tools/busybox.tmp && chmod 0555 /tools/busybox.tmp && mv -f /tools/busybox.tmp /tools/busybox
+
+  openbao:
+    image: openbao/openbao:2.7.2
+    restart: "no"
+    # Image default command = `server -dev -dev-no-store-token`: in-memory storage, unsealed,
+    # KV v2 mounted at secret/. The entrypoint passes BAO_DEV_ROOT_TOKEN_ID as -dev-root-token-id.
+    environment:
+      BAO_DEV_ROOT_TOKEN_ID: *openbao-token
+      BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      BAO_ADDR: http://127.0.0.1:8200
+      SKIP_SETCAP: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8200/v1/sys/health || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 2s
+    mem_limit: 256m
+
+  openobserve:
+    image: public.ecr.aws/zinclabs/openobserve:v1.1.2
+    restart: "no"
+    environment:
+      ZO_ROOT_USER_EMAIL: *openobserve-email
+      ZO_ROOT_USER_PASSWORD: *openobserve-password
+      ZO_DATA_DIR: /data
+      ZO_LOCAL_MODE: "true"
+      ZO_LOCAL_MODE_STORAGE: disk
+      ZO_TELEMETRY: "false"
+    volumes:
+      - openobserve-data:/data
+    # Distroless image: `openobserve node status` calls the local API with the root credentials.
+    healthcheck:
+      test: ["CMD", "/openobserve", "node", "status"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+      start_period: 5s
+    mem_limit: 1g
+
+  loki:
+    image: grafana/loki:3.7.10
+    restart: "no"
+    networks:
+      default:
+        aliases: [grafana-loki]
+    command: ["-config.file=/etc/loki/cross-service/loki.yaml"]
+    depends_on:
+      tools-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./config/loki.yaml:/etc/loki/cross-service/loki.yaml:ro
+      - tools:/tools:ro
+    # tmpfs instead of a volume: Loki's WAL rejects pushes when the filesystem is >= 90 % full,
+    # which would make the scenario depend on the host's disk usage (see the grafana-loki fixture).
+    tmpfs:
+      - /loki:size=256m,uid=10001,gid=10001,mode=0750
+    healthcheck:
+      <<: *tools-health
+      test: ["CMD", "/tools/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
+    mem_limit: 768m
+
+  tempo:
+    image: grafana/tempo:3.1.1
+    restart: "no"
+    networks:
+      default:
+        aliases: [grafana-tempo]
+    command: ["-config.file=/etc/tempo/cross-service.yaml"]
+    depends_on:
+      tools-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./config/tempo.yaml:/etc/tempo/cross-service.yaml:ro
+      - tools:/tools:ro
+    tmpfs:
+      - /var/tempo:size=512m,uid=10001,gid=10001,mode=0750
+    # /ready answers 503 "Ingester not ready: waiting for 15s after being ready" right after start.
+    healthcheck:
+      <<: *tools-health
+      test: ["CMD", "/tools/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3200/ready"]
+      interval: 3s
+      start_period: 10s
+    mem_limit: 1g
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    restart: "no"
+    # Stock all-in-one exactly as Grow stacks run it: OTLP 4317/4318, query 16686, memory storage.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:13133/status && wget -q -O /dev/null http://127.0.0.1:16686/api/v3/services || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 2s
+    mem_limit: 512m
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    restart: "no"
+    networks:
+      default:
+        aliases: [opentelemetry-collector]
+    command: ["--config=/etc/otelcol-contrib/cross-service.yaml"]
+    volumes:
+      - ./config/otel-collector.yaml:/etc/otelcol-contrib/cross-service.yaml:ro
+      - tools:/tools:ro
+    depends_on:
+      tools-init:
+        condition: service_completed_successfully
+      jaeger:
+        condition: service_healthy
+      tempo:
+        condition: service_healthy
+    healthcheck:
+      <<: *tools-health
+      test: ["CMD", "/tools/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:13133/"]
+    mem_limit: 512m
+
+  bootstrap:
+    image: curlimages/curl:8.23.0
+    restart: "no"
+    user: "0:0"   # the fresh named volume is root-owned; curl_user cannot write to it
+    entrypoint: ["/bin/sh", "/bootstrap-scripts/bootstrap.sh"]
+    environment:
+      OPENBAO_URL: http://openbao:8200
+      OPENBAO_TOKEN: *openbao-token
+      OPENBAO_KV_MOUNT: secret
+      OPENBAO_CONFIG_PATH: cross-service/config
+      SEED_SERVICE_NAME_PREFIX: cross-service
+      SEED_LOG_STREAM: cross_service
+      SEED_GREETING: hello-from-openbao
+      OPENOBSERVE_URL: http://openobserve:5080
+      OPENOBSERVE_ORG: default
+      OPENOBSERVE_EMAIL: *openobserve-email
+      OPENOBSERVE_PASSWORD: *openobserve-password
+    volumes:
+      - ./bootstrap:/bootstrap-scripts:ro
+      - bootstrap:/bootstrap
+    depends_on:
+      openbao:
+        condition: service_healthy
+      openobserve:
+        condition: service_healthy
+    mem_limit: 64m
+
+  infra-check:
+    <<: *app
+    profiles: [infra-check]
+    image: curlimages/curl:8.23.0
+    entrypoint: ["/bin/sh", "/bootstrap-scripts/infra-check.sh"]
+    volumes:
+      - bootstrap:/bootstrap:ro
+      - ./bootstrap:/bootstrap-scripts:ro
+    environment:
+      <<: *app-env
+      SCENARIO_LANG: infra
+    mem_limit: 64m
+
+  app-typescript:
+    <<: *app
+    profiles: [typescript]
+    image: grow-sdk-xsvc-app-typescript:${XSVC_IMAGE_TAG:-local}
+    build:
+      context: ./apps/typescript
+      args: *app-build-args
+    environment:
+      <<: *app-env
+      SCENARIO_LANG: typescript
+
+  app-rust:
+    <<: *app
+    profiles: [rust]
+    image: grow-sdk-xsvc-app-rust:${XSVC_IMAGE_TAG:-local}
+    build:
+      context: ./apps/rust
+      args: *app-build-args
+    environment:
+      <<: *app-env
+      SCENARIO_LANG: rust
+
+  app-go:
+    <<: *app
+    profiles: [go]
+    image: grow-sdk-xsvc-app-go:${XSVC_IMAGE_TAG:-local}
+    build:
+      context: ./apps/go
+      args: *app-build-args
+    environment:
+      <<: *app-env
+      SCENARIO_LANG: go
+
+  app-python:
+    <<: *app
+    profiles: [python]
+    image: grow-sdk-xsvc-app-python:${XSVC_IMAGE_TAG:-local}
+    build:
+      context: ./apps/python
+      args: *app-build-args
+    environment:
+      <<: *app-env
+      SCENARIO_LANG: python
+
+  app-java:
+    <<: *app
+    profiles: [java]
+    image: grow-sdk-xsvc-app-java:${XSVC_IMAGE_TAG:-local}
+    build:
+      context: ./apps/java
+      args: *app-build-args
+    environment:
+      <<: *app-env
+      SCENARIO_LANG: java
+
+volumes:
+  bootstrap: {}
+  openobserve-data: {}
+  tools: {}

@@ -92,3 +92,7 @@ nav:
   - Workflows reference: workflows.md
   - Docs theme: theme.md
   - Releasing sdk-kit: releasing.md
+  - Verify published packages:
+      - Matrix check: matrix-check.md
+      - Cross-service scenario: cross-service.md
+      - Published conformance: conformance-published.md

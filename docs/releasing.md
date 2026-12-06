@@ -17,3 +17,19 @@ a generated repository.
 To let the release PR trigger CI, add a `RELEASE_PLEASE_TOKEN` secret (a fine-grained token or
 GitHub App token with contents and pull-requests write); without it the default `GITHUB_TOKEN` is
 used and CI on the release PR must be started by hand.
+
+## Verify before a release
+
+Before a release of the service SDKs (and again after it, with the released version), check the
+published packages end to end:
+
+- [Matrix check](matrix-check.md): every package x language against CI on `main`, coverage,
+  GitHub releases, the public registries, a fresh-container install, docs and package metadata
+  (`make matrix-check ARGS="--version auto"`).
+- [Cross-service scenario](cross-service.md): the six observability and secrets packages working
+  together against one Docker stack in every language (`make scenario`).
+- [Published conformance](conformance-published.md): each service's Docker test suite against the
+  packages installed from the registries at the release tag (`make conformance-published`).
+
+All three write their results to `build/<tool>/<UTC stamp>/` (or `--out DIR`) and exit 0 only
+when everything passes.
