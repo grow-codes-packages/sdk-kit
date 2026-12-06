@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/grow-codes-packages/sdk-kit/compare/v0.5.0...v0.6.0) (2026-12-06)
+
+
+### Features
+
+* pin generated workflows to [@v0](https://github.com/v0), wiki take-over input, retried image pulls (GRO-1389) ([#21](https://github.com/grow-codes-packages/sdk-kit/issues/21)) ([6c860da](https://github.com/grow-codes-packages/sdk-kit/commit/6c860da8564b945f28a39275c4d742dbc8d0ce17))
+
 ## [0.5.0](https://github.com/grow-codes-packages/sdk-kit/compare/v0.4.0...v0.5.0) (2026-12-06)
 
 
