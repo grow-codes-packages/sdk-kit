@@ -41,6 +41,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -95,6 +96,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCK_DIR = Path.home() / "grow" / ".artifcats" / "locks"
 #: Words shields.io puts into a badge that renders but could not resolve its data.
 SHIELDS_ERROR_WORDS = ("not found", "invalid", "inaccessible")
+#: Query parameter that makes a shields.io URL miss its CDN cache (shields ignores unknown ones).
+SHIELDS_FRESH_PARAM = "matrix_check_fresh"
 
 T = TypeVar("T")
 
@@ -543,6 +546,20 @@ def badge_ok(response: Response) -> tuple[bool, str]:
     return True, ctype
 
 
+def shields_fresh_url(url: str, nonce: str) -> str | None:
+    """The same shields.io badge URL with a cache-busting query, or None for other hosts.
+
+    shields.io caches a "package or version not found" badge for hours after a first publish;
+    a URL it has not seen yet is resolved again from the registry.
+    """
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.hostname != "img.shields.io":
+        return None
+    extra = urllib.parse.urlencode({SHIELDS_FRESH_PARAM: nonce})
+    query = f"{parsed.query}&{extra}" if parsed.query else extra
+    return urllib.parse.urlunsplit(parsed._replace(query=query))
+
+
 def _entry_matches(text: str) -> bool:
     return AUTHOR_NAME in text and AUTHOR_EMAIL in text
 
@@ -842,6 +859,7 @@ class Checker:
         deep: bool = False,
         log_dir: Path | None = None,
         progress: Callable[[str], None] | None = None,
+        fresh_nonce: str | None = None,
     ) -> None:
         self.services = services
         self.template_readme = template_readme
@@ -852,6 +870,8 @@ class Checker:
         self.log_dir = log_dir
         self.progress = progress or (lambda _msg: None)
         self.memo = Memo()
+        #: Value of the shields.io cache-busting query (one per run, so retries are memoized too).
+        self.fresh_nonce = fresh_nonce or dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
     # ---- cached fetches ----------------------------------------------------------------------
 
@@ -1039,9 +1059,20 @@ class Checker:
         if not urls:
             return Check("fail", "no badge images in README.md")
         bad = []
+        stale = []
         for url in urls:
             if re.match(r"^https?://", url):
                 ok, why = badge_ok(self.http(url))
+                fresh = shields_fresh_url(url, self.fresh_nonce)
+                if not ok and fresh is not None and why.startswith("badge says"):
+                    # A first publish leaves shields.io serving its cached "not found" badge for
+                    # hours; ask once more past the cache and report the stale copy as a note.
+                    fresh_ok, fresh_why = badge_ok(self.http(fresh))
+                    if fresh_ok:
+                        ok = True
+                        stale.append(f"{url} ({why} in the shields.io cache; uncached fetch ok)")
+                    else:
+                        why = f"{why}; uncached fetch: {fresh_why}"
             else:
                 path = url.split("#", 1)[0].split("?", 1)[0].lstrip("./")
                 ok = self.repo_file(key, path) is not None
@@ -1050,10 +1081,11 @@ class Checker:
                 bad.append(f"{url} ({why})")
         if bad:
             return Check("fail", f"{len(bad)}/{len(urls)} badge(s) broken: " + "; ".join(bad))
+        note = f"; stale: {'; '.join(stale)}" if stale else ""
         return Check(
             "pass",
             f"{len(urls)} badge(s) ok ({len(images.get(None, []))} common"
-            f" + {len(images.get(lang, []))} {lang})",
+            f" + {len(images.get(lang, []))} {lang}){note}",
         )
 
     def check_readme(self, key: str) -> Check:
@@ -1358,6 +1390,7 @@ def main(
         deep=options.deep,
         log_dir=options.out / "logs",
         progress=progress,
+        fresh_nonce=now.strftime("%Y%m%dT%H%M%SZ"),
     )
     progress(
         f"matrix-check: {len(options.keys)} key(s) x {len(options.langs)} lang(s),"

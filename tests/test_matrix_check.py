@@ -218,6 +218,16 @@ def test_badge_ok() -> None:
     assert mc.badge_ok(mc.Response(0, error="URLError: boom")) == (False, "no response (URLError: boom)")
 
 
+def test_shields_fresh_url() -> None:
+    assert mc.shields_fresh_url("https://img.shields.io/pypi/v/grow-jaeger", "N") == (
+        "https://img.shields.io/pypi/v/grow-jaeger?matrix_check_fresh=N"
+    )
+    assert mc.shields_fresh_url("https://img.shields.io/github/v/release/o/r?sort=semver", "N") == (
+        "https://img.shields.io/github/v/release/o/r?sort=semver&matrix_check_fresh=N"
+    )
+    assert mc.shields_fresh_url("https://ci/badge.svg", "N") is None
+
+
 # ---- author ----------------------------------------------------------------------------------------
 
 
@@ -564,6 +574,43 @@ def test_end_to_end_all_green(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert len(docker.runs) == 5
     assert (tmp_path / "out" / "logs" / "install-openbao-python.log").exists()
     assert "**5/5 packages pass every check**" in capsys.readouterr().out
+
+
+NOT_FOUND_SVG = mc.Response(200, b'<svg aria-label="pypi: package or version not found">', "image/svg+xml")
+
+
+def _python_shields_badge(net: FakeNet) -> str:
+    readme = TEMPLATE_README.replace("__KEY__", net.key)
+    return str(next(u for u in mc.readme_images(readme)["python"] if "img.shields.io/pypi" in u))
+
+
+def test_badges_stale_shields_cache_passes_with_note(tmp_path: Path) -> None:
+    net = FakeNet()
+    url = _python_shields_badge(net)
+    net.urls[url] = NOT_FOUND_SVG
+    fresh = mc.shields_fresh_url(url, "20261206T120000Z")
+    assert fresh is not None
+    net.urls[fresh] = mc.Response(200, b'<svg aria-label="pypi: v0.2.0">', "image/svg+xml")
+    code, report, _ = _run(tmp_path, ["--keys", "openbao", "--langs", "python"], net)
+    assert code == 0
+    detail = report["rows"][0]["checks"]["badges"]["detail"]
+    assert report["rows"][0]["checks"]["badges"]["status"] == "pass"
+    assert f"stale: {url} (badge says 'pypi: package or version not found' in the shields.io cache" in detail
+    assert net.calls.count(fresh) == 1
+
+
+def test_badges_not_found_after_uncached_fetch_fails(tmp_path: Path) -> None:
+    net = FakeNet()
+    url = _python_shields_badge(net)
+    net.urls[url] = NOT_FOUND_SVG
+    fresh = mc.shields_fresh_url(url, "20261206T120000Z")
+    assert fresh is not None
+    net.urls[fresh] = NOT_FOUND_SVG
+    code, report, _ = _run(tmp_path, ["--keys", "openbao", "--langs", "python", "--skip-install"], net)
+    assert code == 1
+    detail = report["rows"][0]["checks"]["badges"]["detail"]
+    assert detail.startswith("1/")
+    assert "uncached fetch: badge says 'pypi: package or version not found'" in detail
 
 
 def test_end_to_end_failures(tmp_path: Path) -> None:
