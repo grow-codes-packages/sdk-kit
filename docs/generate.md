@@ -22,6 +22,11 @@ bin/sdk-kit new openbao --dest ../openbao
 `sdk-kit new demo` renders the **demo** service (all three categories) together with the demo
 server in `demo/`; sdk-kit's CI runs the full pipeline of every language on it.
 
+"Locally modified" compares a file with the SHA-256 recorded in `.sdk-kit.json`. The hash ignores
+keep-region bodies and the version on `x-release-please-version` lines, so a merged release PR
+(which bumps `version.ts`, `_version.py`, `version.go`, `pom.xml` and `integration/pom.xml`) never
+makes a generated file look locally modified. Hashes recorded by sdk-kit before 0.5 are still accepted.
+
 ## What the generator does
 
 1. Copies `template/common/**` to the repository root, `template/<lang>/**` to `<lang>/`,

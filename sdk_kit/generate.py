@@ -41,9 +41,35 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_RELEASE_MARK = b"x-release-please-version"
+_RELEASE_SEMVER_RE = re.compile(rb"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?")
+
+
+def _release_neutral(data: bytes) -> bytes:
+    """``data`` with the version on every ``x-release-please-version`` line replaced by ``0.0.0``.
+
+    Release PRs bump those lines in generated files (``version.ts``, ``pom.xml``, ...); the
+    recorded hash ignores them so a release never makes a generated file look locally modified.
+    """
+    if _RELEASE_MARK not in data:
+        return data
+    lines = data.split(b"\n")
+    for index, line in enumerate(lines):
+        if _RELEASE_MARK in line:
+            lines[index] = _RELEASE_SEMVER_RE.sub(b"0.0.0", line, count=1)
+    return b"\n".join(lines)
+
+
 def content_sha256(data: bytes) -> str:
-    """SHA-256 recorded for a file: keep-region bodies removed (equals ``sha256`` without regions)."""
-    return sha256(keep.strip_bytes(data))
+    """SHA-256 recorded for a file: keep-region bodies removed and release-please versions neutral."""
+    return sha256(_release_neutral(keep.strip_bytes(data)))
+
+
+def recorded_matches(recorded: Mapping[str, Any], data: bytes) -> bool:
+    """Whether ``data`` is the content sdk-kit recorded (also accepts hashes of sdk-kit < 0.5)."""
+    expected = recorded.get("sha256")
+    stripped = keep.strip_bytes(data)
+    return expected in (sha256(_release_neutral(stripped)), sha256(stripped))
 
 
 def _record(item: RenderedFile) -> dict[str, Any]:
@@ -458,7 +484,7 @@ def sync(
                 data is not None
                 and recorded is not None
                 and not recorded.get("generated")
-                and recorded.get("sha256") == content_sha256(data)
+                and recorded_matches(recorded, data)
             )
             if untouched:
                 write(item, report.adopted)
@@ -482,7 +508,7 @@ def sync(
                 continue
         pristine = recorded is not None and (
             (link is not None and recorded.get("symlink") == link)
-            or (data is not None and recorded.get("sha256") == content_sha256(data))
+            or (data is not None and recorded_matches(recorded, data))
         )
         if not pristine and not (force or matches(path, overwrite)):
             report.modified.append(path)
@@ -503,7 +529,7 @@ def sync(
             records.pop(path, None)
             continue
         pristine = (link is not None and recorded.get("symlink") == link) or (
-            data is not None and recorded.get("sha256") == content_sha256(data)
+            data is not None and recorded_matches(recorded, data)
         )
         if not pristine and not force:
             report.modified.append(path)
