@@ -1,0 +1,51 @@
+# sdk-kit scripts/conformance-published (GRO-1385): Compose override for the published-package run.
+#
+# scripts/conformance-published/run.sh copies this file next to the service repository's
+# docker/compose.yml (checked out at the release tag) together with Dockerfile.published.<lang>, then
+# runs:
+#   docker compose -f docker/compose.yml -f docker/compose.published.yml \
+#     -p conf-<key>-<lang>-<rand8> --profile <lang> run --rm --build test-<lang>
+# Only the image name and the build (dockerfile + args) of the five test-<lang> services change; the
+# service under test, bootstrap, volumes, environment and health checks are the repository's own.
+#
+# Variables (exported by run.sh; Compose fails early when one is missing):
+#   GROW_CONF_KEY          service key, e.g. openbao
+#   GROW_CONF_KEY_SNAKE    keySnake from spec/services.json, e.g. grafana_loki
+#   GROW_CONF_PKG_VERSION  released version under test, e.g. 0.2.0
+#   GROW_CONF_IMAGE_TAG    image tag (default: the version)
+
+x-published-args: &published-args
+  KEY: ${GROW_CONF_KEY:?set GROW_CONF_KEY}
+  KEY_SNAKE: ${GROW_CONF_KEY_SNAKE:?set GROW_CONF_KEY_SNAKE}
+  PKG_VERSION: ${GROW_CONF_PKG_VERSION:?set GROW_CONF_PKG_VERSION}
+
+services:
+  test-typescript:
+    image: grow-sdk-${GROW_CONF_KEY}-published-test-typescript:${GROW_CONF_IMAGE_TAG:-${GROW_CONF_PKG_VERSION}}
+    build:
+      dockerfile: docker/Dockerfile.published.typescript
+      args: *published-args
+
+  test-rust:
+    image: grow-sdk-${GROW_CONF_KEY}-published-test-rust:${GROW_CONF_IMAGE_TAG:-${GROW_CONF_PKG_VERSION}}
+    build:
+      dockerfile: docker/Dockerfile.published.rust
+      args: *published-args
+
+  test-go:
+    image: grow-sdk-${GROW_CONF_KEY}-published-test-go:${GROW_CONF_IMAGE_TAG:-${GROW_CONF_PKG_VERSION}}
+    build:
+      dockerfile: docker/Dockerfile.published.go
+      args: *published-args
+
+  test-python:
+    image: grow-sdk-${GROW_CONF_KEY}-published-test-python:${GROW_CONF_IMAGE_TAG:-${GROW_CONF_PKG_VERSION}}
+    build:
+      dockerfile: docker/Dockerfile.published.python
+      args: *published-args
+
+  test-java:
+    image: grow-sdk-${GROW_CONF_KEY}-published-test-java:${GROW_CONF_IMAGE_TAG:-${GROW_CONF_PKG_VERSION}}
+    build:
+      dockerfile: docker/Dockerfile.published.java
+      args: *published-args

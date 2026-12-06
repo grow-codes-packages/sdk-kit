@@ -1,0 +1,57 @@
+# OpenTelemetry Collector config for the cross-service scenario (GRO-1385).
+# Image otel/opentelemetry-collector-contrib:0.165.0. Based on the SDK fixture config of
+# grow-codes-packages/opentelemetry-collector (docker/config/collector.yaml): stock OTLP receivers,
+# health_check on 0.0.0.0 (the stock config binds localhost only, so the compose health check could
+# not reach it), and the same `otlp_grpc` exporter the fixture uses for Jaeger.
+#
+# Traces fan out to BOTH trace stores, so one span emitted by an app must be readable from Jaeger
+# (query http://jaeger:16686) and from Grafana Tempo (query http://tempo:3200) with the same trace id.
+# Logs and metrics pipelines exist so OTLP log/metric exports from an SDK never fail with 404; they
+# go to the debug exporter (collector stdout, part of compose.log). The scenario's log assertions use
+# the OpenObserve and Loki SDK clients, not the collector.
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 200ms
+
+exporters:
+  otlp_grpc/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+  otlp_grpc/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  debug:
+    verbosity: basic
+
+service:
+  telemetry:
+    logs:
+      level: info
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_grpc/jaeger, otlp_grpc/tempo]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]

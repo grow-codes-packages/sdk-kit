@@ -1,0 +1,4 @@
+#!/bin/sh
+# Matrix check of every published Grow Codes SDK package; see docs/matrix-check.md.
+set -eu
+exec python3 "$(dirname "$0")/matrix_check.py" "$@"

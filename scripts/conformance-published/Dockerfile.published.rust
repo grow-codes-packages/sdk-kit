@@ -1,0 +1,47 @@
+# sdk-kit scripts/conformance-published (GRO-1385): Rust suite against the PUBLISHED crate.
+#
+# Same consumer as template/docker/Dockerfile.rust, but nothing is packaged from the repository:
+# rust/integration is built standalone and its `grow-${KEY} = { path = "..", ... }` dependency is
+# rewritten to `version = "=${PKG_VERSION}"` (features kept), so the crate comes from crates.io.
+# The copied lockfile is dropped and a fresh one generated; the test run itself is offline.
+# Build context: the service repository root at the release tag.
+# Build args (set by docker/compose.published.yml): KEY, KEY_SNAKE, PKG_VERSION.
+FROM rust:1.99-bookworm
+
+ARG KEY
+ARG KEY_SNAKE
+ARG PKG_VERSION
+
+ENV CARGO_TERM_COLOR=never \
+    CARGO_BUILD_JOBS=4 \
+    CARGO_TARGET_DIR=/tmp/target \
+    GROW_CONFORMANCE_DIR=/work/conformance/scenarios \
+    GROW_BOOTSTRAP_ENV=/bootstrap/env
+
+COPY conformance/ /work/conformance/
+COPY rust/integration/ /work/integration/
+
+WORKDIR /work/integration
+RUN : "${KEY:?build arg KEY is required}" "${PKG_VERSION:?build arg PKG_VERSION is required}" \
+    && rm -rf target Cargo.lock \
+    && sed -i -E "s#^([[:space:]]*grow-${KEY}[[:space:]]*=[[:space:]]*\\{[[:space:]]*)path[[:space:]]*=[[:space:]]*\"[^\"]*\"#\\1version = \"=${PKG_VERSION}\"#" Cargo.toml \
+    && if ! grep -Eq "^[[:space:]]*grow-${KEY}[[:space:]]*=[[:space:]]*\\{[[:space:]]*version = \"=${PKG_VERSION}\"" Cargo.toml \
+          || grep -Eq "^[[:space:]]*grow-${KEY}[[:space:]]*=.*path[[:space:]]*=" Cargo.toml; then \
+         echo "could not point grow-${KEY} at the registry version in rust/integration/Cargo.toml:" >&2; \
+         cat Cargo.toml >&2; exit 1; \
+       fi \
+    && grep -E "^[[:space:]]*grow-${KEY}[[:space:]]*=" Cargo.toml \
+    && cargo generate-lockfile \
+    && awk -v name="grow-${KEY}" -v ver="${PKG_VERSION}" ' \
+         /^\[\[package\]\]/ { n = ""; v = ""; s = "" }; \
+         /^name = / { n = $3; gsub(/"/, "", n) }; \
+         /^version = / { v = $3; gsub(/"/, "", v) }; \
+         /^source = / { s = $3 }; \
+         n == name && v == ver && s ~ /^"registry\+/ { found = 1 }; \
+         END { exit found ? 0 : 1 }' Cargo.lock \
+    && echo "resolved grow-${KEY} ${PKG_VERSION} from crates.io"
+
+# Build everything now (network allowed), then prove the locked build works offline.
+RUN cargo test --no-run && cargo test --locked --offline --no-run
+
+CMD ["cargo", "test", "--locked", "--offline", "--", "--test-threads=1", "--nocapture"]

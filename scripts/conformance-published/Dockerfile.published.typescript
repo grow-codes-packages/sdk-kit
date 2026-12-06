@@ -1,0 +1,36 @@
+# sdk-kit scripts/conformance-published (GRO-1385): TypeScript suite against the PUBLISHED package.
+#
+# Same consumer as template/docker/Dockerfile.typescript, but nothing is built or packed from the
+# repository: @grow-codes/${KEY}@${PKG_VERSION} is installed from the public npm registry into
+# typescript/integration, then the integration + conformance tests run against the service from
+# docker/compose.yml. Build context: the service repository root, checked out at the release tag.
+# Build args (set by docker/compose.published.yml): KEY, KEY_SNAKE, PKG_VERSION.
+FROM node:24-bookworm-slim
+
+ARG KEY
+ARG KEY_SNAKE
+ARG PKG_VERSION
+
+ENV NODE_ENV=development \
+    NPM_CONFIG_UPDATE_NOTIFIER=false \
+    NPM_CONFIG_FUND=false \
+    NPM_CONFIG_AUDIT=false \
+    NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ \
+    GROW_CONFORMANCE_DIR=/repo/conformance/scenarios
+
+# Only the consumer project and the shared scenarios: no package sources in the image.
+WORKDIR /repo/typescript/integration
+COPY typescript/integration/package.json ./
+COPY typescript/integration/test/ ./test/
+COPY conformance/ /repo/conformance/
+
+# Install the released package exactly like a user would and prove the installed version.
+RUN : "${KEY:?build arg KEY is required}" "${PKG_VERSION:?build arg PKG_VERSION is required}" \
+    && npm install --no-save "@grow-codes/${KEY}@${PKG_VERSION}" \
+    && node -e 'const p = JSON.parse(require("node:fs").readFileSync(`node_modules/@grow-codes/${process.env.KEY}/package.json`, "utf8")); \
+        if (p.version !== process.env.PKG_VERSION) { console.error(`installed ${p.name}@${p.version}, expected ${process.env.PKG_VERSION}`); process.exit(1); } \
+        console.log(`installed ${p.name}@${p.version} from the npm registry`);' \
+    && node --input-type=module -e 'await import(`@grow-codes/${process.env.KEY}`);'
+
+# Reads /bootstrap/env and GROW_<KEY>_URL at run time.
+CMD ["npm", "test"]

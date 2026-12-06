@@ -18,6 +18,8 @@ file.
 | `tests/` | pytest suite of the generator | ≥ 90 % lines and branches |
 | `demo/` | demo server for `sdk-kit new demo` | |
 | `skills/sdk-kit/SKILL.md` | how an agent uses sdk-kit | |
+| `scripts/` | release verification: `matrix-check` (every package x language against CI, registries, installs, docs) and `conformance-published/` (service test suites against the published packages) | stdlib Python / POSIX sh; `make matrix-check`, `make conformance-published`; tests in `tests/test_matrix_check.py` |
+| `scenarios/cross-service/` | one Docker stack (OpenBao, OpenObserve, Loki, Tempo, Jaeger, OTel Collector) used by the six published packages together, per language | `make scenario`; Docker only under the sdk-docker locks |
 
 ## Rules
 

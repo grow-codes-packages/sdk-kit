@@ -1,0 +1,32 @@
+# Cross-service scenario app, Rust (GRO-1385).
+#
+# Depends ONLY on the six published Grow SDK crates from crates.io (never a path or git
+# dependency). The Dockerfile rewrites each `grow-<key> = "=<version>"` line from its build arg
+# (default SDK_VERSION 0.2.0) and generates a fresh Cargo.lock.
+[package]
+name = "cross-service-scenario"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+license = "Apache-2.0"
+description = "Cross-service scenario app for the Grow Codes SDK packages"
+build = "build.rs"
+
+[dependencies]
+grow-openbao = "=0.2.0"
+grow-openobserve = "=0.2.0"
+grow-grafana-loki = "=0.2.0"
+grow-opentelemetry-collector = "=0.2.0"
+grow-jaeger = "=0.2.0"
+grow-grafana-tempo = "=0.2.0"
+serde = { version = "1.0.200", features = ["derive"] }
+serde_json = "1.0.120"
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "time"] }
+
+[profile.release]
+# A one-shot test app: fast compile on the shared dev server matters more than peak speed.
+opt-level = 1
+codegen-units = 16
+debug = false
+strip = true
