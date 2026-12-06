@@ -13,8 +13,10 @@ public final class LogConnect {
   private LogConnect() {}
 
   /**
-   * Builds the SDK transport: {@code __SERVICE__Client.fromEnv().logClient()}; null (stdout only) when the
-   * client has no {@code logClient()}. Must not do network I/O. Services may replace it.
+   * Builds the SDK transport, or returns null (stdout only) when the client has no {@code
+   * logClient()}. Must not do network I/O. Services may replace it.
+   *
+   * <p>Default: {@code __SERVICE__Client.fromEnv().logClient()}.
    *
    * @param resource resource attributes (service.name, deployment.environment)
    * @param env environment

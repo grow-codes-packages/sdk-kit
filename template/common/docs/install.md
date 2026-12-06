@@ -7,7 +7,7 @@ conventions (see [Compatibility](compatibility.md) for runtime versions).
 
 === "TypeScript"
 
-    Node.js 22.12 or newer (ESM and CommonJS).
+    Node.js 22.19 or newer (ESM and CommonJS).
 
     ```sh
     npm install @grow-codes/__KEY__

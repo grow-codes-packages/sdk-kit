@@ -12,8 +12,10 @@ public final class SecretsConnect {
   private SecretsConnect() {}
 
   /**
-   * Builds {@code __SERVICE__Client.fromEnv()} and returns its {@code secrets()} provider. Services that
-   * log in (AppRole, ...) replace this method.
+   * Builds the client from the environment and returns its {@code secrets()} provider. Services
+   * that log in (AppRole, ...) replace this method.
+   *
+   * <p>Default: {@code __SERVICE__Client.fromEnv().secrets()}.
    *
    * @param bootstrap parsed GROW_SECRETS_* bootstrap
    * @param env environment the bootstrap was read from
@@ -26,7 +28,9 @@ public final class SecretsConnect {
       return new SecretsConnection((SecretsProvider) provider, null, client::close);
     } catch (ReflectiveOperationException | ClassCastException e) {
       client.close();
-      throw new UnsupportedException("loadConfig: __SERVICE__Client has no secrets() provider");
+      // a local keeps the line within 100 columns for every service name
+      String message = "loadConfig: __SERVICE__Client has no secrets() provider";
+      throw new UnsupportedException(message);
     }
   }
 }

@@ -44,8 +44,8 @@ log-bridge = ["dep:log"]
 # @sdk-kit:endif
 # @sdk-kit:if tracing
 # OTLP/gRPC over TLS: `https` endpoints and `TracingConfig.tls` for `grpc` (opentelemetry-otlp
-# `tls-roots`, native root certificates).
-otlp-tls = ["opentelemetry-otlp/tls-roots"]
+# `tls-roots` = native root certificates, `tls-ring` = the rustls ring crypto provider).
+otlp-tls = ["opentelemetry-otlp/tls-roots", "opentelemetry-otlp/tls-ring"]
 # tower `TraceLayer` (works for axum and other tower/hyper servers).
 tower = ["dep:tower", "dep:pin-project-lite"]
 # `reqwest-middleware` middleware that creates client spans and injects trace context.
@@ -57,11 +57,11 @@ async-trait = "0.1.80"
 bytes = "1.6"
 futures = { version = "0.3.30", default-features = false, features = ["std", "async-await"] }
 httpdate = "1.0"
-rand = { version = "0.9", default-features = false, features = ["std", "thread_rng"] }
-reqwest = { version = "0.12.9", default-features = false, features = ["rustls-tls-native-roots", "json", "gzip"] }
+rand = { version = "0.10", default-features = false, features = ["std", "thread_rng"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "gzip"] }
 serde = { version = "1.0.200", features = ["derive"] }
 serde_json = "1.0.120"
-sha2 = "0.10.8"
+sha2 = "0.11.1"
 tokio = { version = "1.43", features = ["rt", "rt-multi-thread", "time", "sync", "macros"] }
 tokio-util = { version = "0.7.11", default-features = false }
 tracing = { version = "0.1.40", default-features = false, features = ["std", "attributes"] }
@@ -69,7 +69,7 @@ url = "2.5"
 zeroize = { version = "1.8", features = ["zeroize_derive"] }
 # @sdk-kit:if any(logging,tracing)
 tracing-subscriber = { version = "0.3.18", default-features = false, features = ["std", "registry", "fmt"] }
-opentelemetry = { version = "0.31", default-features = false, features = ["trace"] }
+opentelemetry = { version = "0.33", default-features = false, features = ["trace"] }
 # @sdk-kit:endif
 # @sdk-kit:if logging
 log = { version = "0.4.22", optional = true, features = ["std", "kv"] }
@@ -78,13 +78,13 @@ regex = "1.10"
 humantime = "2.1"
 # @sdk-kit:endif
 # @sdk-kit:if tracing
-opentelemetry_sdk = { version = "0.31", default-features = false, features = ["trace", "rt-tokio", "experimental_trace_batch_span_processor_with_async_runtime"] }
-opentelemetry-otlp = { version = "0.31", default-features = false, features = ["trace", "http-proto", "grpc-tonic", "reqwest-client", "gzip-tonic", "gzip-http"] }
-tracing-opentelemetry = { version = "0.32", default-features = false }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "rt-tokio", "experimental_trace_batch_span_processor_with_async_runtime"] }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["trace", "http-proto", "grpc-tonic", "reqwest-client", "gzip-tonic", "gzip-http"] }
+tracing-opentelemetry = { version = "0.34", default-features = false }
 tower = { version = "0.5", optional = true, default-features = false }
 http = "1.1"
 pin-project-lite = { version = "0.2", optional = true }
-reqwest-middleware = { version = "0.4", optional = true, default-features = false }
+reqwest-middleware = { version = "0.5", optional = true, default-features = false }
 # @sdk-kit:endif
 
 [dev-dependencies]

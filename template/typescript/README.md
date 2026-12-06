@@ -1,7 +1,7 @@
 # @grow-codes/__KEY__
 
 TypeScript SDK for [__DISPLAY__](https://grow-codes-packages.github.io/__KEY__/) by Grow Codes.
-Node.js 22.12 or newer, ESM and CommonJS, full type definitions.
+Node.js 22.19 or newer, ESM and CommonJS, full type definitions.
 
 ```sh
 npm install @grow-codes/__KEY__

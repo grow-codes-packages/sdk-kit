@@ -1,7 +1,7 @@
 # Workflows reference
 
-Generated repositories keep their workflows tiny: `ci.yml`, `release.yml` and `docs.yml` call the
-reusable workflows of sdk-kit (`uses: grow-codes-packages/sdk-kit/.github/workflows/<file>@main`,
+Generated repositories keep their workflows tiny: `ci.yml`, `release.yml`, `docs.yml` and `wiki.yml`
+call the reusable workflows of sdk-kit (`uses: grow-codes-packages/sdk-kit/.github/workflows/<file>@main`,
 to be pinned to `@v0` after the first sdk-kit release). Third-party actions are pinned by full
 commit SHA with the version in a comment; every job declares least-privilege `permissions`.
 
@@ -20,6 +20,13 @@ publish; skipped with a warning while a repository's Makefile has no such target
 | `lang-java.yml` | Temurin 17, **21**, 25 | artifacts `coverage-java`, `dist-java` |
 
 Non-primary entries run `deps build test` (Go: also lint and coverage).
+
+The TypeScript, Python and Java Makefiles are generated (sdk-kit owns them and `sdk-kit sync`
+updates them). Every one has the shared targets plus `format` and `integration` (Java: `pack`, then
+`integration/` with `-Dsdk.version=` the version of `pom.xml`), and two keep regions for the
+service: `service-vars` (after the variables; overrides such as `LINT_PATHS := src tests`) and
+`service-targets` (end of file; extra targets, or extra prerequisites of a shared target such as
+`test: my-check`, which keeps its recipe).
 
 | Input | Default | Meaning |
 | - | - | - |
@@ -54,6 +61,53 @@ the workflow adds the logs of any container still present.
 | `working-directory` | `.` |
 | `timeout-minutes` | 45 |
 | `runs-on`, `source-artifact` | as above |
+
+Docker Hub login (optional): with the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (both
+`required: false`; a read-only Docker Hub access token is enough) the job runs
+`docker/login-action` (pinned by SHA) before the suite, so image pulls do not hit the anonymous
+rate limit. The step has `if: env.DOCKERHUB_USERNAME != ''` (and a token check), so without the
+secrets it is skipped and the run pulls anonymously. The generated `ci.yml` passes them with
+`secrets: inherit` on the `docker` job; set them once as organization secrets of
+`grow-codes-packages` (an org admin does this; the values never appear in logs).
+
+## `wiki-sync.yml`
+
+Publishes the repository documentation to its GitHub wiki with the generated script
+`.github/scripts/wiki-sync.py` (Python standard library only) of the calling repository. The
+generated `wiki.yml` calls it on pushes to `main` that touch `docs/**`, `README.md`, `mkdocs.yml`
+or the script, and on `workflow_dispatch`.
+
+| Repository | Wiki |
+| - | - |
+| `docs/index.md` (else `README.md`) | `Home` |
+| `docs/<name>.md`, `docs/<dir>/<name>.md` | `<Title-Case-Name>`, `<Dir>-<Name>` (`docker-testing.md` → `Docker-Testing`; `<dir>/index.md` → `<Dir>`) |
+| relative links to those files (anchors kept) | wiki page links; other repository files → `github.com/<repo>/blob/<branch>/…` (images: `raw`) |
+| `nav` of `mkdocs.yml` | `_Sidebar.md` (sections in bold; every page when there is no nav) |
+| MkDocs content tabs / admonitions / `::: module` | bold tab titles / GitHub alerts (`> [!NOTE]`) / a link to the documentation site |
+| — | `_Footer.md`: where to edit the pages, link to the documentation site |
+
+- It pushes only when a page changed (commit `docs: sync from <repo>@<sha>` by
+  `github-actions[bot]`), and retries a push that lost a race.
+- **It never changes or removes a page it did not write.** The pages it wrote are listed in the
+  wiki file `_sdk-kit-pages.txt`; only those are updated, and only those are removed when their
+  source file is gone. A hand-made page with the name of a generated page is left alone and
+  reported (input `take-over: true` replaces it); the placeholder page GitHub creates when the wiki
+  is enabled is replaced.
+- Authentication: `GITHUB_TOKEN` (`contents: write`) as user `x-access-token`, passed as an HTTP
+  header through the git environment, so the token is never in a URL, an argument list or a file.
+- The wiki must be enabled and have one page (created once in the GitHub UI); otherwise, or when
+  the script is missing (run `sdk-kit sync`), the job ends green with a notice.
+- Preview locally: `python3 .github/scripts/wiki-sync.py --repo <owner>/<name> --out build/wiki`
+  (or `--dry-run` against the real wiki).
+
+| Input | Default |
+| - | - |
+| `docs-dir` | `docs` |
+| `take-over` | `false` |
+| `dry-run` | `false` |
+| `runs-on` | `ubuntu-24.04` |
+
+Caller permissions: `contents: write`.
 
 ## `sdk-kit-check.yml`
 
@@ -95,7 +149,9 @@ release PR. When it is merged, each released package is published:
 
 Releasable means: the PR titles were Conventional Commits, `release-please-config.json` has the
 five packages with `extra-files` for the version constants (Java: release-type `java`,
-`skip-snapshot`, `pom.xml`), `.release-please-manifest.json` lists all five (`0.0.0` before the
+`skip-snapshot`, `pom.xml` and `integration/pom.xml`, whose `sdk.version` line carries the
+`x-release-please-version` marker so `make -C java integration` and the Docker suite test the
+released version), `.release-please-manifest.json` lists all five (`0.0.0` before the
 first release) and `make release-check` passes (`sdk-kit-check.yml` runs `make release-config`).
 
 A publish job whose credentials or trust are missing ends green with a notice, so CI stays green

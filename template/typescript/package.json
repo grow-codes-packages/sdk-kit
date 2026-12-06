@@ -20,7 +20,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.19.0"
   },
   "sideEffects": false,
   "main": "./lib/index.cjs",
@@ -74,21 +74,21 @@
   "dependencies": {
     // @sdk-kit:if tracing
     "@grpc/grpc-js": "^1.14.7",
-    "@opentelemetry/core": "^2.12.1",
-    "@opentelemetry/exporter-trace-otlp-grpc": "^0.223.2",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.223.2",
-    "@opentelemetry/exporter-trace-otlp-proto": "^0.223.2",
-    "@opentelemetry/otlp-exporter-base": "^0.223.2",
-    "@opentelemetry/propagator-b3": "^2.12.1",
-    "@opentelemetry/resources": "^2.12.1",
-    "@opentelemetry/sdk-trace-base": "^2.12.1",
-    "@opentelemetry/sdk-trace-node": "^2.12.1",
+    "@opentelemetry/context-async-hooks": "^3.1.2",
+    "@opentelemetry/core": "^3.1.2",
+    "@opentelemetry/exporter-trace-otlp-grpc": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.302.0",
+    "@opentelemetry/otlp-exporter-base": "^0.302.0",
+    "@opentelemetry/propagator-b3": "^3.1.2",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-trace": "^3.1.2",
     "@opentelemetry/semantic-conventions": "^1.45.0",
     // @sdk-kit:endif
     // @sdk-kit:if any(logging,tracing)
-    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/api": "^1.10.0",
     // @sdk-kit:endif
-    "undici": "^7.30.2"
+    "undici": "^8.13.1"
   },
   "peerDependencies": {
     // @sdk-kit:if logging
@@ -100,7 +100,7 @@
     "express": ">=4.18.0",
     "fastify": ">=4.0.0",
     // @sdk-kit:endif
-    "@opentelemetry/api": "^1.9.0"
+    "@opentelemetry/api": "^1.10.0"
   },
   "peerDependenciesMeta": {
     // @sdk-kit:if logging
@@ -141,8 +141,8 @@
     "ajv": "^8.20.0",
     // @sdk-kit:endif
     "@eslint/js": "^10.0.1",
-    "@opentelemetry/api": "^1.9.1",
-    "@types/node": "^22.19.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "^5.1.1",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",

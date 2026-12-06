@@ -123,7 +123,7 @@ impl SpanExporter for MemorySpanExporter {
         Ok(())
     }
 
-    fn shutdown_with_timeout(&mut self, _timeout: std::time::Duration) -> OTelSdkResult {
+    fn shutdown_with_timeout(&self, _timeout: std::time::Duration) -> OTelSdkResult {
         self.inner.shutdowns.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }

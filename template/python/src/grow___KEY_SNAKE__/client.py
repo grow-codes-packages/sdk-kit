@@ -3,6 +3,18 @@
 This file is owned by the service package (generated once by sdk-kit). The skeleton talks to
 ``GET /health``, ``GET /v1/ping`` and ``GET /version``; replace the paths with the service API
 and hang service modules off the client (``client.kv`` …).
+
+Closed client (SPEC 2.4): after :meth:`~__SERVICE__Client.close` every call raises
+:class:`CancelledError` (``"<operation>: client is closed"``) before any I/O. Calls through the
+transport get this for free. Client-bound entry points that do no request of their own (an
+``init_tracing`` or ``remote_sampler`` that starts a tracing handle or a background poller, a log
+client factory) must check it themselves and let :meth:`close` stop what they create::
+
+    def init_tracing(self, config: TracingConfig) -> TracingHandle:
+        self._resources.ensure_open("__KEY__.init_tracing")  # CancelledError, never ConfigError
+        handle = init_tracing(config, ...)
+        self._resources.register(handle.shutdown, operation="__KEY__.init_tracing")
+        return handle
 """
 
 from __future__ import annotations

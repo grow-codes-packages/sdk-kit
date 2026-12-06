@@ -29,6 +29,7 @@ LEFTOVER_RE = token_pattern(
 SKIP_SCAN = IGNORED_NAMES | {".git"}
 # Copied verbatim from sdk-kit (no token replacement), so not scanned for leftover tokens.
 RAW_DIRS = frozenset({"conformance", "demo"})
+TS_HELPER_SERVER = "typescript/test/helpers/server.ts"
 
 
 def _readme_problems(readme: Path) -> list[str]:
@@ -156,3 +157,18 @@ def check(dest: Path, key: str | None = None) -> list[str]:
 
     problems += _leftover_tokens(dest)
     return problems
+
+
+def check_warnings(dest: Path) -> list[str]:
+    """Findings that do not fail ``sdk-kit check`` but should be fixed by the next sync."""
+    found: list[str] = []
+    helper = dest / TS_HELPER_SERVER
+    if helper.is_file() and not helper.is_symlink():
+        text = decode_text(helper.read_bytes())
+        if text is not None and not is_generated_text(text) and "rawBody" not in text:
+            found.append(
+                f"{TS_HELPER_SERVER}: service-owned copy without rawBody (the sdk-kit helper server "
+                f"records rawBody and keeps raw as an alias); replace it with "
+                f"'sdk-kit sync --adopt {TS_HELPER_SERVER}'"
+            )
+    return found

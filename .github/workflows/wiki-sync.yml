@@ -1,0 +1,80 @@
+# Reusable GitHub wiki sync for Grow Codes SDK repos (sdk-kit).
+#
+# Publishes the repository's documentation to its GitHub wiki with the generated script
+# `.github/scripts/wiki-sync.py` of the calling repository: `docs/index.md` becomes `Home`,
+# `docs/<name>.md` becomes `<Title-Case-Name>`, relative links become wiki links, `_Sidebar.md`
+# follows the `nav` of `mkdocs.yml`. It pushes only when a page changed and never touches or
+# removes wiki pages it did not create (they are tracked in the wiki file `_sdk-kit-pages.txt`).
+# A disabled or not yet initialized wiki (no first page created in the GitHub UI) ends green with
+# a notice.
+#
+#   on:
+#     push:
+#       branches: [main]
+#       paths: ["docs/**", "README.md", "mkdocs.yml"]
+#     workflow_dispatch:
+#   jobs:
+#     wiki:
+#       uses: grow-codes-packages/sdk-kit/.github/workflows/wiki-sync.yml@main
+#       permissions:
+#         contents: write
+name: wiki-sync
+
+on:
+  workflow_call:
+    inputs:
+      docs-dir:
+        description: Documentation folder, relative to the repository root.
+        type: string
+        default: docs
+      runs-on:
+        description: Runner label.
+        type: string
+        default: ubuntu-24.04
+      take-over:
+        description: >-
+          Also replace wiki pages that were created by hand and have the name of a generated page
+          (they are kept by default).
+        type: boolean
+        default: false
+      dry-run:
+        description: Show what would change in the wiki without pushing.
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  wiki:
+    name: wiki
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    # One wiki push at a time per repository (the script also retries a rejected push).
+    concurrency:
+      group: wiki-sync-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sync the wiki
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DOCS_DIR: ${{ inputs.docs-dir }}
+          TAKE_OVER: ${{ inputs.take-over }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          script=.github/scripts/wiki-sync.py
+          if [ ! -f "$script" ]; then
+            echo "::notice title=wiki-sync::$script is missing; run \"sdk-kit sync\" to add it. Nothing published."
+            exit 0
+          fi
+          set -- --docs-dir "$DOCS_DIR" --repo "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME"
+          if [ "$TAKE_OVER" = "true" ]; then set -- "$@" --take-over; fi
+          if [ "$DRY_RUN" = "true" ]; then set -- "$@" --dry-run; fi
+          python3 "$script" "$@"

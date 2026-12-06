@@ -117,6 +117,7 @@ jobs:
       matrix:
         lang: [typescript, rust, go, python, java]
     uses: ./.github/workflows/docker-integration.yml
+    secrets: inherit
     with:
       lang: ${{ matrix.lang }}
       source-artifact: demo-source

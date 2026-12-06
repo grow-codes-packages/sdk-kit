@@ -83,7 +83,7 @@ def test_generate_every_service(real_kit: Kit, tmp_path: Path, svc: Service) -> 
         "rust": None,
         "go": ["version.go"],
         "python": [f"src/grow_{svc.key_snake}/_version.py"],
-        "java": ["pom.xml"],
+        "java": ["pom.xml", "integration/pom.xml"],
     }
     assert json.loads((dest / ".release-please-manifest.json").read_text()) == dict.fromkeys(LANGS, "0.0.0")
     for name in ("docs/license.md", "README.md", "docs/index.md", "NOTICE", "SECURITY.md"):

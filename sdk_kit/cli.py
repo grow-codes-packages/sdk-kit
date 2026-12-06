@@ -1,4 +1,4 @@
-"""Command line interface: ``sdk-kit new | sync | list | check | versions``."""
+"""Command line interface: ``sdk-kit new | sync | deps | list | check | versions``."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import TextIO
 
 from sdk_kit import __version__
-from sdk_kit.check import check
+from sdk_kit.check import check, check_warnings
+from sdk_kit.deps import deps
 from sdk_kit.generate import GenerateError, Manifest, new, sync
 from sdk_kit.kit import Kit, locate
 from sdk_kit.render import RenderError
@@ -68,6 +69,34 @@ def _parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--service-json", metavar="FILE", help="custom service definition (JSON)")
     p_sync.add_argument("--force", action="store_true", help="also overwrite locally modified files")
     p_sync.add_argument("--dry-run", action="store_true", help="report only, write nothing")
+    p_sync.add_argument(
+        "--adopt",
+        nargs="+",
+        default=[],
+        metavar="PATTERN",
+        help="replace service-owned copies of now-generated files matching these fnmatch patterns "
+        "(repo-relative, e.g. 'typescript/Makefile'); keep-region bodies are kept",
+    )
+    p_sync.add_argument(
+        "--overwrite",
+        nargs="+",
+        default=[],
+        metavar="PATTERN",
+        help="overwrite locally modified generated files matching these patterns (--force for "
+        "those paths only; keep-region bodies are kept)",
+    )
+
+    p_deps = sub.add_parser(
+        "deps",
+        help="align typescript/package.json and rust/Cargo.toml dependencies with the template",
+    )
+    p_deps.add_argument("--dest", metavar="DIR", default=".", help="repository (default: .)")
+    p_deps.add_argument("--dry-run", action="store_true", help="report only, write nothing")
+    p_deps.add_argument(
+        "--prune",
+        action="store_true",
+        help="also remove packages the template dropped (only the names in deps.PRUNABLE_TS)",
+    )
 
     sub.add_parser("list", help="list the services of spec/services.json")
 
@@ -113,16 +142,27 @@ def _cmd_sync(kit: Kit, args: argparse.Namespace, out: TextIO) -> int:
         load_service_json(Path(args.service_json), Manifest.load(dest).key) if args.service_json else None
     )
     categories = normalize_categories(args.categories) if args.categories else None
-    report = sync(kit, dest, force=args.force, dry_run=args.dry_run, service=override, categories=categories)
+    report = sync(
+        kit,
+        dest,
+        force=args.force,
+        dry_run=args.dry_run,
+        service=override,
+        categories=categories,
+        adopt=args.adopt,
+        overwrite=args.overwrite,
+    )
     prefix = "would " if args.dry_run else ""
     sections = (
         (f"{prefix}update", report.updated),
         (f"{prefix}create", report.created),
         (f"{prefix}remove", report.removed),
-        (f"{prefix}adopt (unedited service copy, now generated)", report.adopted),
+        ("would adopt (now generated)" if args.dry_run else "adopted (now generated)", report.adopted),
+        ("would migrate" if args.dry_run else "migrated", report.migrated),
         ("kept (header removed, now service-owned)", report.owned),
         ("SKIPPED (locally modified; --force overwrites)", report.modified),
         ("SKIPPED (keep region with content no longer in the template; --force drops it)", report.dropped),
+        ("note: pattern matches no rendered file", report.unmatched),
     )
     for title, paths in sections:
         for path in paths:
@@ -131,9 +171,20 @@ def _cmd_sync(kit: Kit, args: argparse.Namespace, out: TextIO) -> int:
     out.write(
         f"sync {'(dry run) ' if args.dry_run else ''}done: {updated} updated, "
         f"{len(report.created)} created, {len(report.removed)} removed, "
-        f"{len(report.unchanged)} unchanged, {len(report.modified) + len(report.dropped)} skipped\n"
+        f"{len(report.unchanged)} unchanged, {len(report.migrated)} migrated, "
+        f"{len(report.modified) + len(report.dropped)} skipped\n"
     )
     return 1 if report.conflicts else 0
+
+
+def _cmd_deps(kit: Kit, args: argparse.Namespace, out: TextIO) -> int:
+    report = deps(kit, Path(args.dest), dry_run=args.dry_run, prune=args.prune)
+    for line in report.lines:
+        out.write(f"{line}\n")
+    verb = "would change" if args.dry_run else "changed"
+    files = ", ".join(report.changed) if report.changed else "nothing"
+    out.write(f"deps {'(dry run) ' if args.dry_run else ''}done: {verb} {files}\n")
+    return 0
 
 
 def _cmd_list(kit: Kit, out: TextIO) -> int:
@@ -166,6 +217,8 @@ def _cmd_versions(kit: Kit, args: argparse.Namespace, out: TextIO) -> int:
 
 def _cmd_check(args: argparse.Namespace, out: TextIO) -> int:
     problems = check(Path(args.dest), args.key)
+    for warning in check_warnings(Path(args.dest)):
+        out.write(f"WARN {warning}\n")
     for problem in problems:
         out.write(f"FAIL {problem}\n")
     out.write("check passed\n" if not problems else f"check failed: {len(problems)} problem(s)\n")
@@ -183,6 +236,8 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None, err: Text
             return _cmd_new(kit, args, out)
         if args.command == "sync":
             return _cmd_sync(kit, args, out)
+        if args.command == "deps":
+            return _cmd_deps(kit, args, out)
         if args.command == "list":
             return _cmd_list(kit, out)
         if args.command == "versions":

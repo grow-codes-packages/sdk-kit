@@ -7,7 +7,7 @@ the package source. Full docs: https://grow-codes-packages.github.io/__KEY__/ ·
 __DISPLAY__ · Categories: __CATEGORIES__.
 
 ```sh
-npm i @grow-codes/__KEY__        # Node >= 22.12; ESM and CommonJS
+npm i @grow-codes/__KEY__        # Node >= 22.19; ESM and CommonJS
 ```
 
 ## Client

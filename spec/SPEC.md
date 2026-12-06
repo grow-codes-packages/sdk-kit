@@ -167,7 +167,7 @@ env map so tests never touch the real process environment.
 ### 2.3 Transport, retries, timeouts
 
 One internal `HttpTransport` per client (TS: `fetch` with an undici `Agent`/`ProxyAgent` dispatcher for
-TLS/proxy; Rust: `reqwest` with `rustls-tls`, `default-features = false`; Go: `net/http` with a custom
+TLS/proxy; Rust: `reqwest` 0.13 with `rustls`, `default-features = false`; Go: `net/http` with a custom
 `Transport`; Python: `httpx.Client`/`httpx.AsyncClient` with `trust_env=False`; Java:
 `java.net.http.HttpClient`). Responsibilities:
 
@@ -225,7 +225,11 @@ HealthStatus { healthy: boolean; status: string /* "ok" | "degraded" | "unhealth
 the client and on its service modules — `health()` included — fails with `CANCELLED`
 (`CancelledError` / `ErrCancelled` / `CancelledException`, message `"<operation>: client is closed"`,
 not retryable) before any network I/O. `close()` itself stays idempotent and never fails on a
-second call. Calls already in flight when `close()` starts may finish or fail with `CANCELLED`.
+second call. This includes client-bound entry points that start local work without a request of
+their own: the tracing setup and remote sampler of a client (`initTracing`/`remoteSampler` in
+TypeScript and Java, `init_tracing`/`remote_sampler` in Python and Rust, `InitTracing`/`RemoteSampler`
+in Go, and the same for log-client or reporter factories) fail with `CANCELLED`, never `CONFIG`, and
+start nothing. Calls already in flight when `close()` starts may finish or fail with `CANCELLED`.
 
 ### 2.5 Hooks and logger
 
@@ -543,10 +547,10 @@ Format (`spec/schemas/scenario.schema.json`):
 
 | | TypeScript | Rust | Go | Python | Java |
 | - | - | - | - | - | - |
-| Runtime | Node ≥ 22.12 (LTS), ESM + CJS via tsup, `"type": "module"`, exports map | stable, MSRV **1.88**, edition 2021 | Go 1.26 + 1.27 (go.mod `go 1.26`) | Python ≥ 3.10, hatchling | Java 17 bytecode (`--release 17`), tested on 17/21/25, Maven |
-| HTTP | global `fetch` + `undici` (MIT) for dispatcher/TLS/proxy | `reqwest` 0.12 (`rustls-tls`, `json`, `gzip`), `tokio` | `net/http` | `httpx` | `java.net.http` |
+| Runtime | Node ≥ 22.19 (LTS), ESM + CJS via tsup, `"type": "module"`, exports map | stable, MSRV **1.88**, edition 2021 | Go 1.26 + 1.27 (go.mod `go 1.26`) | Python ≥ 3.10, hatchling | Java 17 bytecode (`--release 17`), tested on 17/21/25, Maven |
+| HTTP | global `fetch` + `undici` (MIT) for dispatcher/TLS/proxy | `reqwest` 0.13 (`rustls`, `json`, `gzip`), `tokio` | `net/http` | `httpx` | `java.net.http` |
 | JSON | native | `serde`, `serde_json` | `encoding/json` | `json` | Jackson `jackson-databind` |
-| Other deps | `@opentelemetry/api`, `@opentelemetry/sdk-trace-base`, `@opentelemetry/sdk-trace-node`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/exporter-trace-otlp-proto` (http/protobuf), `@opentelemetry/otlp-exporter-base`, `@opentelemetry/exporter-trace-otlp-grpc`, `@grpc/grpc-js`, `@opentelemetry/resources`, `@opentelemetry/semantic-conventions`, `@opentelemetry/core` (tracing only) | `thiserror`, `zeroize`, `rand`, `url`, `bytes`, `futures`, `async-trait`, `tracing`, `opentelemetry` + `opentelemetry_sdk` + `opentelemetry-otlp` (tracing), `tracing-subscriber`, `log`, `tower`, `reqwest-middleware` (optional) | `go.opentelemetry.io/otel` (+ sdk, otlptrace exporters, `otelhttp`), `go.uber.org/zap` (zapadapter), `google.golang.org/grpc` (grpcadapter) | `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http` (+ `-grpc` extra) (tracing), `structlog` (extra) | `opentelemetry-api`, `-sdk`, `-exporter-otlp`, Jackson, Logback/Log4j2/servlet/OkHttp optional |
+| Other deps | `@opentelemetry/api`, `@opentelemetry/sdk-trace`, `@opentelemetry/context-async-hooks`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/exporter-trace-otlp-proto` (http/protobuf), `@opentelemetry/otlp-exporter-base`, `@opentelemetry/exporter-trace-otlp-grpc`, `@grpc/grpc-js`, `@opentelemetry/resources`, `@opentelemetry/semantic-conventions`, `@opentelemetry/core` (tracing only) | `thiserror`, `zeroize`, `rand`, `url`, `bytes`, `futures`, `async-trait`, `tracing`, `opentelemetry` + `opentelemetry_sdk` + `opentelemetry-otlp` (tracing), `tracing-subscriber`, `log`, `tower`, `reqwest-middleware` (optional) | `go.opentelemetry.io/otel` (+ sdk, otlptrace exporters, `otelhttp`), `go.uber.org/zap` (zapadapter), `google.golang.org/grpc` (grpcadapter) | `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http` (+ `-grpc` extra) (tracing), `structlog` (extra) | `opentelemetry-api`, `-sdk`, `-exporter-otlp`, Jackson, Logback/Log4j2/servlet/OkHttp optional |
 | Tests | vitest + `@vitest/coverage-v8`, `undici` `MockAgent` or a local `http` server | `tokio::test`, `wiremock`, `cargo-llvm-cov` | `testing`, `net/http/httptest` | pytest, pytest-cov, `respx`, pytest-asyncio | JUnit 5, JDK `HttpServer` mocks (or WireMock), JaCoCo |
 | Lint/format | ESLint (typescript-eslint, flat config) + Prettier, `tsc --noEmit` strict | `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings` | `gofmt -l`, `go vet`, golangci-lint (CI) | ruff (lint + format), `mypy --strict` | Spotless (google-java-format), `-Xlint:all -Werror` |
 | Docs | TypeDoc | rustdoc (docs.rs) | pkg.go.dev doc comments | mkdocstrings | Javadoc |

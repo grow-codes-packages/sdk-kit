@@ -5,7 +5,7 @@ import { credentials as grpcCredentials, type ChannelCredentials, Metadata } fro
 import { OTLPTraceExporter as OtlpGrpcTraceExporter } from "@opentelemetry/exporter-trace-otlp-grpc";
 import { OTLPTraceExporter as OtlpProtoTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { CompressionAlgorithm } from "@opentelemetry/otlp-exporter-base";
-import type { SpanExporter } from "@opentelemetry/sdk-trace-base";
+import type { SpanExporter } from "@opentelemetry/sdk-trace";
 import { ConfigError, LANGUAGE, PACKAGE_KEY, SDK_VERSION, type TlsOptions } from "../core/index.js";
 import type { ResolvedTracingConfig } from "./config.js";
 
