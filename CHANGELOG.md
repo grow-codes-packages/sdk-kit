@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/grow-codes-packages/sdk-kit/compare/v0.4.0...v0.5.0) (2026-12-06)
+
+
+### Features
+
+* template follow-ups after 0.4.0 (GRO-1389) ([#20](https://github.com/grow-codes-packages/sdk-kit/issues/20)) ([c35dcf9](https://github.com/grow-codes-packages/sdk-kit/commit/c35dcf926de22ea0cc888c0ac3982ac6e5b49146))
+
+
+### Documentation
+
+* Bump the docs group across 2 directories with 2 updates ([#18](https://github.com/grow-codes-packages/sdk-kit/issues/18)) ([4b93193](https://github.com/grow-codes-packages/sdk-kit/commit/4b931930160b0466f06d3371683ab57637ce2801))
+
 ## [0.4.0](https://github.com/grow-codes-packages/sdk-kit/compare/v0.3.0...v0.4.0) (2026-11-20)
 
 
