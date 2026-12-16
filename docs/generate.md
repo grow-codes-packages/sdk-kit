@@ -104,7 +104,7 @@ aligns only what the template defines:
   `peerDependencies` gets the template's range; missing ones are added (a new peer also gets its
   `peerDependenciesMeta`). Other packages are never touched. `--prune` removes packages an older
   template had (only `PRUNABLE_TS` in `sdk_kit/deps.py`: `@opentelemetry/sdk-trace-base`,
-  `@opentelemetry/sdk-trace-node`); without it they are reported as `kept`. Sorted sections stay
+  `@opentelemetry/sdk-trace-node`, `license-checker-rseidelsohn`); without it they are reported as `kept`. Sorted sections stay
   sorted; the file is written with 2-space indentation and a trailing newline.
 - **Cargo.toml** (text edit, comments and layout kept): crates in both files get the template's
   `version` and `features` (service-only features are kept and reported, except retired ones such
