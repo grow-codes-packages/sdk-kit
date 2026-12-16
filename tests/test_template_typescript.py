@@ -12,6 +12,7 @@ import re
 
 import pytest
 
+from sdk_kit.deps import PRUNABLE_TS
 from sdk_kit.kit import Kit
 from sdk_kit.render import RenderedFile, render
 from sdk_kit.services import DEMO
@@ -126,3 +127,16 @@ def test_helper_server_is_the_superset(files: dict[str, RenderedFile]) -> None:
         assert snippet in server, snippet
     assert "typescript/test/helpers/server.test.ts" in files
     assert "typescript/test/core/headers.test.ts" in files
+
+
+def test_license_check_needs_no_npm_client(
+    files: dict[str, RenderedFile], manifest: dict[str, dict[str, str]]
+) -> None:
+    """Licence tools built on npm's arborist/pacote bring in `tar` 7; the check is a generated script."""
+    assert not [name for section in manifest.values() for name in section if "license" in name]
+    assert "license-checker-rseidelsohn" in PRUNABLE_TS  # `deps --prune` removes it from older repos
+    for path in ("typescript/scripts/license-check.mjs", "typescript/test/license-check.test.ts"):
+        assert files[path].generated, path  # with the header, `sync` delivers changes to every repo
+    script = text(files, "typescript/scripts/license-check.mjs")
+    imports = re.findall(r'from "([^"]+)"', script)
+    assert imports and all(name.startswith("node:") for name in imports)

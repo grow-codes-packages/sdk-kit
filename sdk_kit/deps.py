@@ -35,7 +35,13 @@ CARGO_TOML = "rust/Cargo.toml"
 TS_SECTIONS = ("dependencies", "devDependencies", "peerDependencies")
 TS_PEER_META = "peerDependenciesMeta"
 # Packages an earlier template had and the current one dropped; ``--prune`` removes them.
-PRUNABLE_TS: frozenset[str] = frozenset({"@opentelemetry/sdk-trace-base", "@opentelemetry/sdk-trace-node"})
+PRUNABLE_TS: frozenset[str] = frozenset(
+    {
+        "@opentelemetry/sdk-trace-base",
+        "@opentelemetry/sdk-trace-node",
+        "license-checker-rseidelsohn",  # replaced by typescript/scripts/license-check.mjs
+    }
+)
 # Crate features an earlier template used that no longer exist upstream; never kept as service extras.
 RETIRED_RUST_FEATURES: dict[str, frozenset[str]] = {
     "reqwest": frozenset({"rustls-tls", "rustls-tls-native-roots", "rustls-tls-webpki-roots"}),
